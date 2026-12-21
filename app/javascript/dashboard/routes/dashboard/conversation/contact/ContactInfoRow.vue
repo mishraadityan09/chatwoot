@@ -150,12 +150,15 @@ export default {
       />
       <span
         v-if="value"
-        v-dompurify-html="value"
         class="overflow-hidden text-[13px] whitespace-nowrap text-ellipsis"
-      />
+        :title="value"
+      >
+        {{ value }}
+      </span>
       <span v-else class="text-[13px] text-n-slate-11">
         {{ $t('CONTACT_PANEL.NOT_AVAILABLE') }}
       </span>
+      <slot v-if="value" />
       <NextButton
         v-if="showCopy"
         ghost

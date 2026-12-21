@@ -18,6 +18,8 @@ Metrics/ClassLength:
   Exclude:
     # FlightsMojo (FM-24): upstream's file sits at the limit; our one include line tips it over
     - 'app/controllers/api/v1/accounts/conversations_controller.rb'
+    # FlightsMojo (FM-25): upstream 4.20 put Account at 175 lines; our agent_capacity_policies line tips it over
+    - 'app/models/account.rb'
     - 'app/builders/messages/message_builder.rb'
     - 'app/models/message.rb'
     - 'app/models/conversation.rb'
@@ -181,6 +183,8 @@ Metrics/AbcSize:
   Max: 26
   Exclude:
     - 'app/controllers/concerns/auth_helper.rb'
+    # FlightsMojo (FM-40): upstream 4.20's SMTP guard put prepare_mail at the limit; our one Cc hook tips it over
+    - 'app/mailers/conversation_reply_mailer_helper.rb'
 
     - 'app/models/integrations/hook.rb'
     - 'app/models/canned_response.rb'
@@ -288,6 +292,11 @@ FactoryBot/AssociationStyle:
   Enabled: false
 
 Rails/EnumSyntax:
+  Enabled: false
+
+# Rails 8 retains require/permit. Migrate to expect separately because it changes
+# request rejection semantics across every API controller.
+Rails/StrongParametersExpect:
   Enabled: false
 
 Lint/RedundantTypeConversion:

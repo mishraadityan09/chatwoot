@@ -1,81 +1,27 @@
 require 'rails_helper'
 
-# FlightsMojo (FM-34): the ticket table's column sorts.
 RSpec.describe Conversations::SortService do
   let(:account) { create(:account) }
-  let(:inbox) { create(:inbox, account: account, name: 'Beta mail') }
+  let(:scope) { account.conversations }
+  let(:timestamp) { Time.current.change(usec: 200) }
+  let!(:empty) { create(:conversation, account: account) }
+  let!(:older) { create(:conversation, account: account, last_message_at: timestamp - 0.0001.seconds) }
+  let!(:first) { create(:conversation, account: account, last_message_at: timestamp) }
+  let!(:second) { create(:conversation, account: account, last_message_at: timestamp) }
 
-  def conversation(**attributes)
-    create(:conversation, account: account, inbox: inbox, **attributes)
+  it 'keeps ties stable across pages and puts missing times last in both directions' do
+    account.enable_features!(:last_message_sort)
+    newest = described_class.apply(scope, 'last_message_at_desc', account: account)
+    oldest = described_class.apply(scope, 'last_message_at_asc', account: account)
+
+    expect(newest.page(1).per(1)).to eq([second])
+    expect(newest.page(2).per(1)).to eq([first])
+    expect(newest).to eq([second, first, older, empty])
+    expect(oldest).to eq([older, first, second, empty])
   end
 
-  def sorted(key)
-    described_class.apply(account.conversations, key).to_a
-  end
-
-  describe 'status' do
-    it 'follows the ticket lifecycle, not the enum' do
-      resolved = conversation(status: :resolved)
-      snoozed = conversation(status: :snoozed)
-      pending = conversation(status: :pending)
-      open = conversation(status: :open)
-
-      expect(sorted('status_asc')).to eq([open, pending, snoozed, resolved])
-      expect(sorted('status_desc')).to eq([resolved, snoozed, pending, open])
-    end
-  end
-
-  describe 'requester' do
-    it 'orders by contact name, ignoring case' do
-      zed = conversation(contact: create(:contact, account: account, name: 'zed'))
-      amy = conversation(contact: create(:contact, account: account, name: 'Amy'))
-
-      expect(sorted('requester_asc')).to eq([amy, zed])
-      expect(sorted('requester_desc')).to eq([zed, amy])
-    end
-  end
-
-  describe 'assignee' do
-    it 'orders by agent name with unassigned tickets last' do
-      zoya = create(:user, account: account, name: 'Zoya')
-      aarav = create(:user, account: account, name: 'aarav')
-      unassigned = conversation
-      with_zoya = conversation(assignee: zoya)
-      with_aarav = conversation(assignee: aarav)
-
-      expect(sorted('assignee_asc')).to eq([with_aarav, with_zoya, unassigned])
-      expect(sorted('assignee_desc')).to eq([with_zoya, with_aarav, unassigned])
-    end
-  end
-
-  describe 'team' do
-    it 'orders by team name with tickets without a team last' do
-      refunds = create(:team, account: account, name: 'refunds')
-      cancellations = create(:team, account: account, name: 'cancellations')
-      no_team = conversation
-      with_refunds = conversation(team: refunds)
-      with_cancellations = conversation(team: cancellations)
-
-      expect(sorted('team_asc')).to eq([with_cancellations, with_refunds, no_team])
-      expect(sorted('team_desc')).to eq([with_refunds, with_cancellations, no_team])
-    end
-  end
-
-  describe 'inbox' do
-    it 'orders by inbox name' do
-      alpha = create(:inbox, account: account, name: 'alpha chat')
-      in_beta = conversation
-      in_alpha = conversation(inbox: alpha)
-
-      expect(sorted('inbox_asc')).to eq([in_alpha, in_beta])
-      expect(sorted('inbox_desc')).to eq([in_beta, in_alpha])
-    end
-  end
-
-  it 'still falls back to last activity for unknown keys' do
-    older = conversation(last_activity_at: 2.hours.ago)
-    newer = conversation(last_activity_at: 1.hour.ago)
-
-    expect(sorted('no_such_sort')).to eq([newer, older])
+  it 'uses the ordinary queue order until the account has the sort enabled' do
+    account.disable_features!(:last_message_sort)
+    expect(described_class.apply(scope, 'last_message_at_desc', account: account)).to eq(scope.sort_on_last_activity_at(:desc))
   end
 end

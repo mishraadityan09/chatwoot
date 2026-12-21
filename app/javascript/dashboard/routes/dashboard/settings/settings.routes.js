@@ -28,6 +28,7 @@ import security from './security/security.routes';
 import conversationWorkflow from './conversationWorkflow/conversationWorkflow.routes';
 import emailRouting from './emailRouting/emailRouting.routes'; // FlightsMojo (FM-41)
 import captain from './captain/captain.routes';
+import copilot from './copilot/copilot.routes';
 import data from './data/data.routes';
 
 export default {
@@ -73,5 +74,6 @@ export default {
     ...conversationWorkflow.routes,
     ...emailRouting.routes, // FlightsMojo (FM-41): Settings → Email Routing
     ...captain.routes,
+    ...copilot.routes,
   ],
 };
