@@ -2,6 +2,20 @@
 
 export const FINISHED_STATES = ['done', 'failed'];
 
+// Most tickets per agent: the server accepts 1 to this.
+export const MAX_PER_AGENT = 1000;
+export const MAX_PER_AGENT_STORAGE_KEY = 'fm.ticketDistribution.maxPerAgent';
+
+// '' = no limit (null); a whole number from 1 to MAX_PER_AGENT; anything else = invalid (undefined).
+export const parseMaxPerAgent = value => {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const number = Number(text);
+  return Number.isInteger(number) && number >= 1 && number <= MAX_PER_AGENT
+    ? number
+    : undefined;
+};
+
 export const isFinished = status =>
   FINISHED_STATES.includes(status?.state || '');
 
@@ -19,11 +33,13 @@ export const buildPreviewPayload = ({
   inboxIds = [],
   teamId = null,
   includeSnoozed = false,
+  maxPerAgent = '',
 }) => ({
   agent_ids: [...agentIds],
   inbox_ids: [...inboxIds],
   team_id: teamId || null,
   include_snoozed: !!includeSnoozed,
+  max_per_agent: parseMaxPerAgent(maxPerAgent) ?? null,
 });
 
 export const inboxNames = (ids = [], inboxes = []) => {

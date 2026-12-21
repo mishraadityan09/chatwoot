@@ -4,6 +4,8 @@
 // pick tickets + agents → preview (nothing changes) → confirm → progress → done.
 // Fewest moves: a picked agent keeps their own tickets up to their share; the
 // server decides who gets what and re-checks every ticket when it moves it.
+// An optional "most tickets per agent" caps everyone's load (counting the tickets
+// they hold in other inboxes); what does not fit waits for a later distribution.
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Dialog from 'dashboard/components-next/dialog/Dialog.vue';
@@ -11,11 +13,15 @@ import NextButton from 'dashboard/components-next/button/Button.vue';
 import Checkbox from 'dashboard/components-next/checkbox/Checkbox.vue';
 import TicketDistributionAPI from 'dashboard/api/ticketDistribution';
 import { emitter } from 'shared/helpers/mitt';
+import { LocalStorage } from 'shared/helpers/localStorage';
 import {
   agentMatches,
   buildPreviewPayload,
   inboxNames,
   isFinished,
+  MAX_PER_AGENT,
+  MAX_PER_AGENT_STORAGE_KEY,
+  parseMaxPerAgent,
   previewRows,
   processedCount,
 } from './distribution';
@@ -43,6 +49,10 @@ const selectedInboxIds = ref([]);
 const selectedAgentIds = ref([]);
 const teamId = ref('');
 const includeSnoozed = ref(false);
+// Remembered in this browser from the last preview; empty = no limit.
+const maxPerAgent = ref(
+  String(parseMaxPerAgent(LocalStorage.get(MAX_PER_AGENT_STORAGE_KEY)) ?? '')
+);
 const agentQuery = ref('');
 const preview = ref(null);
 const turnOffAutoAssignment = ref(true);
@@ -95,12 +105,21 @@ const selectVisibleAgents = () => {
 const clearAgents = () => {
   selectedAgentIds.value = [];
 };
+const maxPerAgentInvalid = computed(
+  () => parseMaxPerAgent(maxPerAgent.value) === undefined
+);
 const canPreview = computed(
   () =>
     !loading.value &&
+    !maxPerAgentInvalid.value &&
     selectedAgentIds.value.length > 0 &&
     selectedInboxIds.value.length > 0
 );
+const rememberMaxPerAgent = () => {
+  const value = parseMaxPerAgent(maxPerAgent.value);
+  if (value) LocalStorage.set(MAX_PER_AGENT_STORAGE_KEY, value);
+  else LocalStorage.remove(MAX_PER_AGENT_STORAGE_KEY);
+};
 
 const loadOptions = async () => {
   loading.value = true;
@@ -141,8 +160,10 @@ const runPreview = async () => {
         inboxIds: selectedInboxIds.value,
         teamId: teamId.value,
         includeSnoozed: includeSnoozed.value,
+        maxPerAgent: maxPerAgent.value,
       })
     );
+    rememberMaxPerAgent();
     preview.value = data;
     turnOffAutoAssignment.value = data.auto_assignment_inbox_ids.length > 0;
     step.value = 'preview';
@@ -378,6 +399,35 @@ defineExpose({ open });
           </label>
         </div>
       </section>
+
+      <section class="flex flex-col gap-1.5">
+        <label class="flex items-center gap-3 text-n-slate-12">
+          <span class="font-medium">
+            {{ t('FLIGHTSMOJO.DISTRIBUTE.LIMIT.LABEL') }}
+          </span>
+          <input
+            v-model="maxPerAgent"
+            type="number"
+            min="1"
+            :max="MAX_PER_AGENT"
+            step="1"
+            class="!mb-0 !h-8 !w-24 text-sm tabular-nums"
+            :placeholder="t('FLIGHTSMOJO.DISTRIBUTE.LIMIT.PLACEHOLDER')"
+          />
+        </label>
+        <p
+          class="text-xs"
+          :class="maxPerAgentInvalid ? 'text-n-ruby-11' : 'text-n-slate-11'"
+        >
+          {{
+            maxPerAgentInvalid
+              ? t('FLIGHTSMOJO.DISTRIBUTE.LIMIT.INVALID', {
+                  max: MAX_PER_AGENT,
+                })
+              : t('FLIGHTSMOJO.DISTRIBUTE.LIMIT.HINT')
+          }}
+        </p>
+      </section>
     </div>
 
     <!-- Step 2: preview, nothing has changed yet -->
@@ -393,6 +443,13 @@ defineExpose({ open });
             },
             preview.ticket_count
           )
+        }}
+      </p>
+      <p v-if="preview.max_per_agent" class="text-n-slate-11">
+        {{
+          t('FLIGHTSMOJO.DISTRIBUTE.PREVIEW.LIMIT', {
+            max: preview.max_per_agent,
+          })
         }}
       </p>
       <div class="max-h-72 overflow-y-auto rounded-lg border border-n-weak">
@@ -433,6 +490,16 @@ defineExpose({ open });
                 >
                   {{ t('FLIGHTSMOJO.DISTRIBUTE.PREVIEW.CANNOT_TAKE') }}
                 </span>
+                <span
+                  v-if="row.picked && row.elsewhere"
+                  class="text-xs text-n-slate-11"
+                >
+                  {{
+                    t('FLIGHTSMOJO.DISTRIBUTE.PREVIEW.ELSEWHERE', {
+                      n: row.elsewhere,
+                    })
+                  }}
+                </span>
               </td>
               <td class="px-3 py-1.5 text-end tabular-nums">
                 {{ row.before }}
@@ -446,6 +513,24 @@ defineExpose({ open });
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div
+        v-if="preview.waiting?.count"
+        class="p-3 rounded-lg bg-n-amber-2 text-n-amber-11"
+      >
+        {{
+          t(
+            'FLIGHTSMOJO.DISTRIBUTE.PREVIEW.WAITING',
+            {
+              n: preview.waiting.count,
+              unassigned: preview.waiting.unassigned,
+              others: preview.waiting.with_others,
+              picked: preview.waiting.with_picked,
+            },
+            preview.waiting.count
+          )
+        }}
       </div>
 
       <div
@@ -506,10 +591,19 @@ defineExpose({ open });
           {{
             t('FLIGHTSMOJO.DISTRIBUTE.DONE', {
               moved: status?.moved || 0,
-              skipped: status?.skipped || 0,
+              skipped: (status?.skipped || 0) - (status?.at_limit || 0),
             })
           }}
         </template>
+      </p>
+      <p v-if="step === 'done' && status?.at_limit" class="text-n-slate-11">
+        {{
+          t(
+            'FLIGHTSMOJO.DISTRIBUTE.DONE_AT_LIMIT',
+            { n: status.at_limit },
+            status.at_limit
+          )
+        }}
       </p>
       <div class="h-2 rounded-full bg-n-slate-3 overflow-hidden">
         <div

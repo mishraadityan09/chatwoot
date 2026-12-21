@@ -3,6 +3,7 @@ import {
   buildPreviewPayload,
   inboxNames,
   isFinished,
+  parseMaxPerAgent,
   previewRows,
   processedCount,
 } from '../distribution';
@@ -39,7 +40,28 @@ describe('FM-39 distribution helpers', () => {
       inbox_ids: [7],
       team_id: null,
       include_snoozed: true,
+      max_per_agent: null,
     });
+  });
+
+  it('sends the most tickets per agent as a number, or null for no limit', () => {
+    const payload = extra => buildPreviewPayload({ agentIds: [1], ...extra });
+
+    expect(payload({ maxPerAgent: '30' }).max_per_agent).toBe(30);
+    expect(payload({ maxPerAgent: 30 }).max_per_agent).toBe(30);
+    expect(payload({ maxPerAgent: '' }).max_per_agent).toBeNull();
+    expect(payload({}).max_per_agent).toBeNull();
+  });
+
+  it('accepts only whole numbers from 1 to 1000 as the limit', () => {
+    expect(parseMaxPerAgent('')).toBeNull();
+    expect(parseMaxPerAgent(null)).toBeNull();
+    expect(parseMaxPerAgent(' 12 ')).toBe(12);
+    expect(parseMaxPerAgent(1000)).toBe(1000);
+    expect(parseMaxPerAgent(0)).toBeUndefined();
+    expect(parseMaxPerAgent('1001')).toBeUndefined();
+    expect(parseMaxPerAgent('2.5')).toBeUndefined();
+    expect(parseMaxPerAgent('abc')).toBeUndefined();
   });
 
   it('names inboxes and skips unknown ids', () => {

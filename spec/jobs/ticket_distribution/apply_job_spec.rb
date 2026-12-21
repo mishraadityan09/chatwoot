@@ -25,6 +25,21 @@ RSpec.describe TicketDistribution::ApplyJob do
       .to include('state' => 'done', 'total' => 3, 'moved' => 1, 'skipped' => 2)
   end
 
+  # FlightsMojo (FM-39 update): most tickets per agent.
+  it 'skips a ticket whose agent reached the limit since the preview' do
+    create(:conversation, account: account, inbox: create(:inbox, account: account), status: :open, assignee: agent)
+    first, second = create_list(:conversation, 2, account: account, inbox: inbox, status: :open)
+
+    described_class.perform_now(account_id: account.id, user_id: administrator.id, token: token,
+                                moves: [[first.id, nil, agent.id], [second.id, nil, agent.id]],
+                                limit: { max_per_agent: 2, statuses: ['open'] })
+
+    expect(first.reload.assignee_id).to eq(agent.id)
+    expect(second.reload.assignee_id).to be_nil
+    expect(TicketDistribution::Store.read_status(token, account_id: account.id))
+      .to include('state' => 'done', 'moved' => 1, 'skipped' => 1, 'at_limit' => 1)
+  end
+
   it 'writes "Assigned to X by <administrator>" on the timeline' do
     conversation = create(:conversation, account: account, inbox: inbox, status: :open)
 

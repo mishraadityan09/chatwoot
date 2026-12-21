@@ -1,6 +1,8 @@
 # FlightsMojo (FM-39): carries out a confirmed ticket distribution. Each ticket is
 # re-checked under a row lock and moved only if it is still unsolved and still with
 # the agent the preview saw, so tickets resolved or taken meanwhile are skipped.
+# With a most-tickets-per-agent limit, a ticket is also skipped when its agent has
+# reached the limit since the preview (counted live, in every inbox).
 # The timeline says "Assigned to X by <administrator>"; per-ticket notifications
 # are replaced by one summary email per agent.
 class TicketDistribution::ApplyJob < ApplicationJob
@@ -12,12 +14,15 @@ class TicketDistribution::ApplyJob < ApplicationJob
   # dashboard needs (measured on a one-core copy: dashboard list 2x slower without it).
   PAUSE_BETWEEN_MOVES = ENV.fetch('TICKET_DISTRIBUTION_PAUSE_MS', 40).to_i / 1000.0
 
-  def perform(account_id:, user_id:, token:, moves:)
+  # limit: { max_per_agent:, statuses: } from the preview; nil = no limit (also for plans made before it existed).
+  def perform(account_id:, user_id:, token:, moves:, limit: nil)
     @account = Account.find(account_id)
     @user = User.find(user_id)
     @token = token
+    @max_per_agent = limit&.dig(:max_per_agent)
+    @limit_statuses = Array(limit&.dig(:statuses)).presence || %w[open]
     set_current
-    @result = { total: moves.size, moved: 0, skipped: 0, received: Hash.new(0) }
+    @result = { total: moves.size, moved: 0, skipped: 0, at_limit: 0, received: Hash.new(0) }
     write_status('running')
 
     TicketDistribution::QuietAssignment.wrap { run(moves) }
@@ -41,27 +46,36 @@ class TicketDistribution::ApplyJob < ApplicationJob
 
   def run(moves)
     moves.each_with_index do |(conversation_id, from_id, to_id), index|
-      if move(conversation_id, from_id, to_id)
+      outcome = move(conversation_id, from_id, to_id)
+      if outcome == :moved
         @result[:moved] += 1
         @result[:received][to_id] += 1
       else
         @result[:skipped] += 1
+        @result[:at_limit] += 1 if outcome == :at_limit
       end
       write_status('running') if ((index + 1) % PROGRESS_EVERY).zero?
       sleep(PAUSE_BETWEEN_MOVES) if PAUSE_BETWEEN_MOVES.positive?
     end
   end
 
+  # :moved, :skipped (resolved or reassigned since the preview) or :at_limit
   def move(conversation_id, from_id, to_id)
-    moved = false
     Conversation.transaction do
       conversation = @account.conversations.lock('FOR UPDATE SKIP LOCKED').find_by(id: conversation_id)
-      if still_as_previewed?(conversation, from_id)
-        conversation.update!(assignee_id: to_id)
-        moved = true
-      end
+      next :skipped unless still_as_previewed?(conversation, from_id)
+      next :at_limit if at_limit?(to_id)
+
+      conversation.update!(assignee_id: to_id)
+      :moved
     end
-    moved
+  end
+
+  # The preview can be minutes old and agents pick up tickets meanwhile.
+  def at_limit?(agent_id)
+    return false if @max_per_agent.nil?
+
+    @account.conversations.where(assignee_id: agent_id, status: @limit_statuses).count >= @max_per_agent
   end
 
   def still_as_previewed?(conversation, from_id)
@@ -90,6 +104,7 @@ class TicketDistribution::ApplyJob < ApplicationJob
 
   def write_status(state, **extra)
     TicketDistribution::Store.write_status(@token, account_id: @account.id, state: state, total: @result&.dig(:total),
-                                                   moved: @result&.dig(:moved), skipped: @result&.dig(:skipped), **extra)
+                                                   moved: @result&.dig(:moved), skipped: @result&.dig(:skipped),
+                                                   at_limit: @result&.dig(:at_limit), **extra)
   end
 end

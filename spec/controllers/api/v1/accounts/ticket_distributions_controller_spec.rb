@@ -103,6 +103,40 @@ RSpec.describe 'Ticket distribution API', type: :request do
       expect(rows['Olga']).to include('can_take' => 0, 'after' => 0)
     end
 
+    # FlightsMojo (FM-39 update): most tickets per agent.
+    it 'caps each agent at the limit, counting the tickets they hold in other inboxes' do
+      create_list(:conversation, 2, account: account, inbox: create(:inbox, account: account), assignee: agent_a, status: :open)
+
+      preview(max_per_agent: 3)
+
+      expect(response).to have_http_status(:success)
+      body = response.parsed_body
+      rows = body['agents'].index_by { |row| row['name'] }
+      expect(body['max_per_agent']).to eq(3)
+      expect(rows['Anmol']).to include('after' => 1, 'elsewhere' => 2)
+      expect(rows['Bina']).to include('after' => 3, 'elsewhere' => 0)
+      # 4 places for 6 tickets: the 4 oldest (held by the absent agent) move, the 2 newest wait unassigned
+      expect(body['waiting']).to eq('count' => 2, 'unassigned' => 2, 'with_picked' => 0, 'with_others' => 0)
+      expect(body['moving']).to eq(4)
+    end
+
+    it 'plans without a limit when none is given' do
+      preview(max_per_agent: '')
+
+      body = response.parsed_body
+      expect(body['max_per_agent']).to be_nil
+      expect(body['waiting']).to include('count' => 0)
+      expect(body['agents'].map { |row| row['elsewhere'] }).to eq([nil, nil])
+    end
+
+    it 'refuses a limit that is not a whole number from 1 to 1000' do
+      [0, 1001, 'abc', '2.5'].each do |value|
+        preview(max_per_agent: value)
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response.parsed_body['error']).to include('Most tickets per agent')
+      end
+    end
+
     it 'needs at least one agent from this account' do
       preview(agent_ids: [])
       expect(response).to have_http_status(:unprocessable_entity)
@@ -132,6 +166,14 @@ RSpec.describe 'Ticket distribution API', type: :request do
 
       post base_url, params: { token: token }, headers: administrator.create_new_auth_token, as: :json
       expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'hands the limit to the job so it is re-checked when the tickets move' do
+      preview(max_per_agent: 5)
+
+      expect do
+        post base_url, params: { token: response.parsed_body['token'] }, headers: administrator.create_new_auth_token, as: :json
+      end.to have_enqueued_job(TicketDistribution::ApplyJob).with(hash_including(limit: { max_per_agent: 5, statuses: ['open'] }))
     end
 
     it 'leaves auto-assignment alone unless asked' do

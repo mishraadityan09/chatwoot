@@ -90,6 +90,12 @@
         "ADMIN": "Admin",
         "OPEN": "{n} open | {n} open | {n} open"
       },
+      "LIMIT": {
+        "LABEL": "Most tickets per agent",
+        "PLACEHOLDER": "No limit",
+        "HINT": "Leave empty for no limit. Counts the tickets each agent already has in other inboxes too. Tickets that don’t fit wait for a later distribution, urgent and oldest first.",
+        "INVALID": "Enter a whole number from 1 to {max}, or leave it empty."
+      },
       "PREVIEW": {
         "SUMMARY": "No open tickets match. | {n} ticket matches; {moving} will move ({unassigned} unassigned now). Nothing has changed yet. | {n} tickets match; {moving} will move ({unassigned} unassigned now). Nothing has changed yet.",
         "AGENT": "Agent",
@@ -99,6 +105,9 @@
         "UNASSIGNED": "Unassigned",
         "NOT_PICKED": "(not picked)",
         "CANNOT_TAKE": "(not in these inboxes, gets none)",
+        "LIMIT": "At most {max} tickets per agent, counting the ones they already have in other inboxes.",
+        "ELSEWHERE": "(+{n} in other inboxes)",
+        "WAITING": "No tickets wait. | {n} ticket waits for a later distribution: everyone who could take it is at the limit. It stays as it is ({unassigned} unassigned, {others} with agents not picked, {picked} with picked agents). | {n} tickets wait for a later distribution: everyone who could take them is at the limit. They stay as they are ({unassigned} unassigned, {others} with agents not picked, {picked} with picked agents).",
         "UNPLACEABLE": "{n} tickets in {inbox} can’t be given to anyone you picked (none of them is in that inbox). They stay as they are. | {n} ticket in {inbox} can’t be given to anyone you picked (none of them is in that inbox). It stays as it is. | {n} tickets in {inbox} can’t be given to anyone you picked (none of them is in that inbox). They stay as they are.",
         "AUTO_ASSIGN_OFF": "Also turn off auto-assignment in {inboxes}, so new tickets wait for your next distribution. | Also turn off auto-assignment in {inboxes}, so new tickets wait for your next distribution. | Also turn off auto-assignment in these {n} inboxes, so new tickets wait for your next distribution: {inboxes}",
         "NOTIFY_NOTE": "Each agent gets one email with how many tickets they were given, instead of one email per ticket."
@@ -113,6 +122,7 @@
       "RUNNING": "Moving tickets… {done} of {total}",
       "RUNNING_NOTE": "You can close this window; the distribution carries on.",
       "DONE": "Done: {moved} moved, {skipped} skipped (they were resolved or reassigned after the preview).",
+      "DONE_AT_LIMIT": "{n} were left as they are because the agent reached the limit after the preview. | {n} was left as it is because the agent reached the limit after the preview. | {n} were left as they are because the agent reached the limit after the preview.",
       "FAILED": "The distribution stopped: {error}",
       "AUTO_ASSIGN_TURNED_OFF": "Auto-assignment is now off in {n} inboxes. | Auto-assignment is now off in {n} inbox. | Auto-assignment is now off in {n} inboxes.",
       "ERRORS": {
