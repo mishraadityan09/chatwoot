@@ -999,9 +999,15 @@ RSpec.describe ConversationReplyMailer do
       let(:conversation) { create(:conversation, assignee: agent, inbox: email_channel.inbox, account: account) }
       let(:transcript) { described_class.conversation_transcript(conversation, 'customer@example.com').deliver_now.decoded }
 
+      # FlightsMojo (FM-38): the transcript prints the From the reply really went out with (the
+      # mailer's email_from), not upstream's Email::FromBuilder. In this setup (forwarding inbox
+      # marked verified, reply_mailer_migration off) the reply goes from the account's support
+      # address while the builder would pick the channel address, so the expected address is the
+      # support address. On prod both agree for all 10 email inboxes (9 Dec 2026 copy, checked 21 Dec).
       context 'with an agent reply' do
         let(:inbox) { email_channel.inbox }
         let(:business_name) { inbox.sanitized_business_name }
+        let(:sent_from_address) { Mail::Address.new(account.support_email).address }
 
         before do
           email_channel.update!(verified_for_sending: true)
@@ -1009,7 +1015,7 @@ RSpec.describe ConversationReplyMailer do
         end
 
         it 'shows the friendly sender instead of the agent email' do
-          expect(transcript).to include(CGI.escapeHTML("From: #{agent.available_name} from #{business_name} <#{email_channel.email}>"))
+          expect(transcript).to include(CGI.escapeHTML("From: #{agent.available_name} from #{business_name} <#{sent_from_address}>"))
           expect(transcript).not_to include(agent.email)
         end
 
@@ -1017,7 +1023,7 @@ RSpec.describe ConversationReplyMailer do
           inbox.update!(sender_name_type: :professional)
 
           expect(transcript).to include("<b>#{business_name}</b>")
-          expect(transcript).to include(CGI.escapeHTML("From: #{business_name} <#{email_channel.email}>"))
+          expect(transcript).to include(CGI.escapeHTML("From: #{business_name} <#{sent_from_address}>"))
           expect(transcript).not_to include(agent.available_name)
         end
       end
