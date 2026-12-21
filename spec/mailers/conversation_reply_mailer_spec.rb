@@ -1133,6 +1133,16 @@ RSpec.describe ConversationReplyMailer do
       expect(transcript).not_to include('Quoted CRLF question')
     end
 
+    it 'keeps a reply that is nothing but the quoted mail' do
+      sent_email(content: "> On Mon, Oct 19, 2026 at 9:00 AM Customer wrote:\n>\n> Only the quote\n")
+      sent_email(content: "> On Fri, Oct 23, 2026 at 9:00 AM Customer wrote:\r\n>\r\n> Only the CRLF quote\r\n")
+
+      transcript = transcript_to('disputes@example.com')
+
+      expect(transcript).to include('Only the quote')
+      expect(transcript).to include('Only the CRLF quote')
+    end
+
     it 'prints the year with the time of each message' do
       message = sent_email(content: 'Ticket attached')
       zone = conversation.inbox.timezone.presence || Time.zone.name

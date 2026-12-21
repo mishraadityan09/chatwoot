@@ -5,10 +5,6 @@
 module TranscriptEmailDetails
   extend ActiveSupport::Concern
 
-  # Our replies end with the earlier mail as a quoted block ("> On ... wrote:"). That mail is
-  # already part of the transcript, so the block is left out; anything else stays as written.
-  QUOTED_HISTORY_START = /^> On .+ wrote:[ \t\r]*$/
-
   included do
     helper_method :transcript_sent_email, :transcript_message_content
   end
@@ -29,23 +25,22 @@ module TranscriptEmailDetails
     end
   end
 
+  # The earlier thread under an agent reply is already listed in the transcript, so it is cut by
+  # upstream's rule (Message#content_without_email_quoted_thread, 4.20): only the thread the reply
+  # box appended, and only when the reply box says it appended one. Two additions:
+  # - upstream's pattern stops at "\r", so a reply saved with Windows line ends (769 of 7,137 on the
+  #   9 Dec 2026 prod copy) would keep its whole thread; it goes through the same rule with "\n";
+  # - a reply that is nothing but the quote stays whole, as it did before 4.20.
   def transcript_message_content(message)
-    content = message.content.to_s
-    return content unless message.outgoing?
+    content = message.content
+    return content if content.blank?
 
-    start = trailing_quote_start(content)
-    return content unless start
-
-    content[0...start].rstrip.presence || content
-  end
-
-  # Where a quoted block that runs to the end of the text begins; nil when there is none or
-  # when the text is nothing but the quote.
-  def trailing_quote_start(content)
-    start = content =~ QUOTED_HISTORY_START
-    return if start.nil? || start.zero?
-
-    start if content[start..].lines.all? { |line| line.start_with?('>') || line.strip.empty? }
+    trimmed = if content.include?("\r\n")
+                message.dup.tap { |copy| copy.content = content.gsub("\r\n", "\n") }.content_without_email_quoted_thread
+              else
+                message.content_without_email_quoted_thread
+              end
+    trimmed.presence || content
   end
 
   # The subject the mailer used: the message's own, else the conversation's, with "Re:" when

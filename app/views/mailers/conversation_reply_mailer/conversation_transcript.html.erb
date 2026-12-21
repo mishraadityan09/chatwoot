@@ -55,11 +55,11 @@
   </tr>
   <tr>
     <td style="padding-bottom: 32px;">
-      <% if message.content %>
-        <%# FlightsMojo (FM-38): our replies without the quoted earlier mail, which is listed above.
-            Kept over upstream's content_without_email_quoted_thread (4.20): ours also handles CRLF and
-            API-inbox email replies. %>
-        <%= ChatwootMarkdownRenderer.new(transcript_message_content(message)).render_message %>
+      <%# Agent email replies carry the earlier thread, which the transcript already lists. %>
+      <%# FlightsMojo (FM-38): upstream's rule, plus replies saved with Windows line ends (TranscriptEmailDetails) %>
+      <% content = transcript_message_content(message) %>
+      <% if content %>
+        <%= ChatwootMarkdownRenderer.new(content).render_message %>
       <% end %>
       <% if message.attachments.present? %>
         <p>Attachments:</p>
