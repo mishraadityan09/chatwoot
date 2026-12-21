@@ -14,7 +14,8 @@ class Api::V1::Accounts::TicketDistributionsController < Api::V1::Accounts::Base
     plan = builder.perform
     token = TicketDistribution::Store.save_plan(
       account_id: Current.account.id, user_id: Current.user.id,
-      plan: { moves: plan[:moves], auto_assignment_inbox_ids: plan[:auto_assignment_inbox_ids] }
+      plan: { moves: plan[:moves], auto_assignment_inbox_ids: plan[:auto_assignment_inbox_ids],
+              max_per_agent: plan[:max_per_agent], statuses: plan[:statuses] }
     )
     render json: plan.except(:moves).merge(token: token, moving: plan[:moves].size,
                                            expires_in: TicketDistribution::Store::PLAN_TTL.to_i)
@@ -28,7 +29,7 @@ class Api::V1::Accounts::TicketDistributionsController < Api::V1::Accounts::Base
 
     turned_off = turn_off_auto_assignment(plan[:auto_assignment_inbox_ids])
     moves = plan[:moves] || []
-    queue_moves(moves)
+    queue_moves(moves, plan)
     render json: { token: params[:token], total: moves.size, auto_assignment_turned_off: turned_off }
   end
 
@@ -41,15 +42,20 @@ class Api::V1::Accounts::TicketDistributionsController < Api::V1::Accounts::Base
 
   private
 
-  def queue_moves(moves)
+  def queue_moves(moves, plan)
     TicketDistribution::Store.write_status(params[:token], account_id: Current.account.id, state: 'queued', total: moves.size,
-                                                           moved: 0, skipped: 0)
+                                                           moved: 0, skipped: 0, at_limit: 0)
     TicketDistribution::ApplyJob.perform_later(account_id: Current.account.id, user_id: Current.user.id, token: params[:token],
-                                               moves: moves)
+                                               moves: moves, limit: limit(plan))
+  end
+
+  def limit(plan)
+    { max_per_agent: plan[:max_per_agent], statuses: plan[:statuses] } if plan[:max_per_agent]
   end
 
   def filter_params
-    { inbox_ids: params[:inbox_ids], team_id: params[:team_id], include_snoozed: params[:include_snoozed] }
+    { inbox_ids: params[:inbox_ids], team_id: params[:team_id], include_snoozed: params[:include_snoozed],
+      max_per_agent: params[:max_per_agent] }
   end
 
   def turn_off_auto_assignment(inbox_ids)
