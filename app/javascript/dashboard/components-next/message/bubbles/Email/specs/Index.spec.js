@@ -61,6 +61,37 @@ describe('Email bubble', () => {
     expect(wrapper.text()).toContain('CHAT_LIST.SHOW_QUOTED_TEXT');
   });
 
+  // FlightsMojo (FM-43): a plain-text email (no HTML part) gets clickable links
+  it('turns URLs in a plain-text email into links that open in a new tab', () => {
+    const wrapper = mountBubble({
+      email: {
+        textContent: { full: 'Please check\nhttps://a.com/task?id=1' },
+      },
+    });
+    const link = wrapper.find('.letter-render a');
+
+    expect(link.exists()).toBe(true);
+    expect(link.attributes('href')).toBe('https://a.com/task?id=1');
+    expect(link.attributes('target')).toBe('_blank');
+    expect(link.attributes('rel')).toBe('noopener noreferrer');
+  });
+
+  it('leaves the links of an HTML email as they are', () => {
+    const wrapper = mountBubble({
+      email: {
+        htmlContent: {
+          full: '<p>Plain https://a.com and <a href="https://b.com">B</a></p>',
+        },
+        textContent: { full: 'Plain https://a.com and B' },
+      },
+    });
+    const hrefs = wrapper
+      .findAll('.letter-render a')
+      .map(a => a.attributes('href'));
+
+    expect(hrefs).toEqual(['https://b.com']);
+  });
+
   it('shows the full body for a forwarded email', () => {
     const wrapper = mountBubble({ forwardedMessageId: 501 });
     const letter = wrapper.find('.letter-render');
