@@ -15,8 +15,11 @@ import TranslationToggle from 'dashboard/components-next/message/TranslationTogg
 import { useMessageContext } from '../../provider.js';
 import { MESSAGE_TYPES } from 'next/message/constants.js';
 import { useTranslations } from 'dashboard/composables/useTranslations';
-// FlightsMojo (FM-43): URLs in plain-text emails become clickable links
-import { linkifyEmailHtml } from 'dashboard/flightsmojo/helpers/emailLinks';
+// FlightsMojo (FM-43): URLs left as plain text in emails become clickable links
+import {
+  linkifyEmailHtml,
+  linkifyEmailDocument,
+} from 'dashboard/flightsmojo/helpers/emailLinks';
 
 const {
   content,
@@ -54,13 +57,15 @@ const originalEmailText = computed(() => {
   return sanitizeTextForRender(text);
 });
 
-// FlightsMojo (FM-43): only the plain-text fallback is linkified; HTML emails
-// keep their own links untouched.
-const originalEmailHtml = computed(
-  () =>
-    contentAttributes?.value?.email?.htmlContent?.full ||
-    linkifyEmailHtml(originalEmailText.value)
-);
+// FlightsMojo (FM-43): URLs left as plain text become links, in the plain-text
+// fallback and in the HTML part (whole document kept); links the sender made
+// are never touched.
+const originalEmailHtml = computed(() => {
+  const html = contentAttributes?.value?.email?.htmlContent?.full;
+  return html
+    ? linkifyEmailDocument(html)
+    : linkifyEmailHtml(originalEmailText.value);
+});
 
 const hasEmailContent = computed(() => {
   return (

@@ -76,7 +76,9 @@ describe('Email bubble', () => {
     expect(link.attributes('rel')).toBe('noopener noreferrer');
   });
 
-  it('leaves the links of an HTML email as they are', () => {
+  // FM-43, 22 Dec 2026: an HTML email's plain-text URL is linked too (ticket
+  // #94274); the sender's own link stays exactly as it was.
+  it('links plain-text URLs in an HTML email and keeps its own links', () => {
     const wrapper = mountBubble({
       email: {
         htmlContent: {
@@ -85,11 +87,16 @@ describe('Email bubble', () => {
         textContent: { full: 'Plain https://a.com and B' },
       },
     });
-    const hrefs = wrapper
-      .findAll('.letter-render a')
-      .map(a => a.attributes('href'));
+    const found = wrapper.findAll('.letter-render a').map(a => ({
+      href: a.attributes('href'),
+      text: a.text(),
+      target: a.attributes('target'),
+    }));
 
-    expect(hrefs).toEqual(['https://b.com']);
+    expect(found).toEqual([
+      { href: 'https://a.com', text: 'https://a.com', target: '_blank' },
+      { href: 'https://b.com', text: 'B', target: '_blank' },
+    ]);
   });
 
   it('shows the full body for a forwarded email', () => {
