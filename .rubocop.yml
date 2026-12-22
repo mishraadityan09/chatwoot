@@ -20,6 +20,8 @@ Metrics/ClassLength:
     - 'app/controllers/api/v1/accounts/conversations_controller.rb'
     # FlightsMojo (FM-25): upstream 4.20 put Account at 175 lines; our agent_capacity_policies line tips it over
     - 'app/models/account.rb'
+    # FlightsMojo (FM-25): upstream 4.21 put Inbox at 175 lines; our inbox_capacity_limits line tips it over
+    - 'app/models/inbox.rb'
     - 'app/builders/messages/message_builder.rb'
     - 'app/models/message.rb'
     - 'app/models/conversation.rb'

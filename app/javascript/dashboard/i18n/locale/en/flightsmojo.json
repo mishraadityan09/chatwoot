@@ -175,6 +175,9 @@
         "RESULT_INVALID": "Those addresses could not be read.",
         "UNSAVED_NOTE": "The check uses the list on screen, including changes not saved yet."
       }
+    },
+    "SORT_MENU": {
+      "TABLE_COLUMNS": "Table columns"
     }
   }
 }
